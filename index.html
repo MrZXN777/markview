@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MarkView — live Markdown preview</title>
+<style>
+:root{--bg:#0a0e14;--pnl:#111a24;--pnl2:#0d141c;--line:#1f2d3a;--fg:#e6f0f7;--dim:#8299ab;--neon:#39ff14;--cyan:#00e5ff;--red:#ff3b6b;--amber:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#12202c,var(--bg));color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 18px 60px}
+header.top{display:flex;align-items:center;gap:12px}header.top h1{font:700 1.5rem/1 ui-monospace,Menlo,Consolas,monospace;margin:0}
+.tag{color:var(--dim);margin:4px 0 16px}
+.row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.btn{cursor:pointer;background:#0e1a24;border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:7px 12px;font-weight:600;font-size:.82rem}.btn:hover{border-color:var(--cyan)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+textarea{width:100%;height:70vh;background:#070d13;border:1px solid var(--line);color:var(--fg);border-radius:12px;padding:14px;font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;outline:none;resize:none}
+textarea:focus{border-color:var(--cyan)}
+.prev{height:70vh;overflow:auto;background:linear-gradient(180deg,var(--pnl),var(--pnl2));border:1px solid var(--line);border-radius:12px;padding:18px 22px}
+.prev h1,.prev h2,.prev h3{color:#fff;border-bottom:1px solid var(--line);padding-bottom:.2em}
+.prev h1{font-size:1.7em}.prev h2{font-size:1.35em}.prev h3{font-size:1.1em;border:none}
+.prev a{color:var(--cyan)}.prev code{background:#070d13;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-family:ui-monospace,monospace;color:var(--neon)}
+.prev pre{background:#070d13;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+.prev pre code{border:none;background:none;color:var(--fg)}
+.prev blockquote{border-left:3px solid var(--cyan);margin:0;padding-left:12px;color:var(--dim)}
+.prev table{border-collapse:collapse}.prev th,.prev td{border:1px solid var(--line);padding:6px 10px}
+.prev img{max-width:100%}.prev hr{border:none;border-top:1px solid var(--line)}
+.foot{color:var(--dim);font-size:.78rem;text-align:center;margin-top:22px}.foot a{color:var(--cyan)}
+::selection{background:var(--cyan);color:#04120b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><span style="font-size:1.6rem">✍️</span><h1>MarkView</h1></header>
+  <p class="tag">Live Markdown editor & preview in a single file. Type left, see rendered HTML right.</p>
+  <div class="row"><button class="btn" onclick="copyHtml()">Copy HTML</button><span class="tag" id="stat" style="margin:0"></span></div>
+  <div class="split">
+    <textarea id="md" oninput="render()"># MarkView 👋
+
+A **live** Markdown previewer with *no build step*.
+
+## Features
+- Headings, **bold**, *italic*, ~~strike~~
+- [Links](https://github.com/MrZXN777)
+- `inline code` and blocks:
+
+```
+console.log("hello");
+```
+
+> Blockquotes too.
+
+| Tool | Kind |
+|------|------|
+| MarkView | Markdown |
+
+1. Ordered
+2. Lists
+
+---
+Made to be genuinely useful.
+</textarea>
+    <div class="prev" id="prev"></div>
+  </div>
+  <p class="foot">Self-contained Markdown renderer · <a href="https://github.com/MrZXN777/markview">source</a></p>
+</div>
+<script>
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function inline(s){
+  return s
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g,'<img alt="$1" src="$2">')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g,'<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+    .replace(/`([^`]+)`/g,(m,c)=>'<code>'+esc(c)+'</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/(^|\W)\*([^*]+)\*/g,'$1<em>$2</em>')
+    .replace(/~~([^~]+)~~/g,'<del>$1</del>');
+}
+function render(){
+  const src=document.getElementById('md').value.split('\n');
+  let html='',i=0,inCode=false,codeBuf=[];
+  const flushCode=()=>{html+='<pre><code>'+esc(codeBuf.join('\n'))+'</code></pre>';codeBuf=[];};
+  let listType=null;
+  const closeList=()=>{if(listType){html+=`</${listType}>`;listType=null;}};
+  const tableRows=[];
+  while(i<src.length){
+    let line=src[i];
+    if(line.trim().startsWith('```')){if(inCode){flushCode();inCode=false;}else{closeList();inCode=true;}i++;continue;}
+    if(inCode){codeBuf.push(line);i++;continue;}
+    // table
+    if(/\|/.test(line)&&src[i+1]&&/^\s*\|?[-: |]+\|?\s*$/.test(src[i+1])){
+      closeList();const head=line.split('|').filter(c=>c.trim()!=='');i+=2;
+      let t='<table><thead><tr>'+head.map(h=>`<th>${inline(esc(h.trim()))}</th>`).join('')+'</tr></thead><tbody>';
+      while(i<src.length&&src[i].includes('|')){const cells=src[i].split('|').filter(c=>c.trim()!=='');t+='<tr>'+cells.map(c=>`<td>${inline(esc(c.trim()))}</td>`).join('')+'</tr>';i++;}
+      html+=t+'</tbody></table>';continue;
+    }
+    let m;
+    if((m=line.match(/^(#{1,6})\s+(.*)/))){closeList();html+=`<h${m[1].length}>${inline(esc(m[2]))}</h${m[1].length}>`;}
+    else if(/^\s*[-*]\s+/.test(line)){if(listType!=='ul'){closeList();html+='<ul>';listType='ul';}html+=`<li>${inline(esc(line.replace(/^\s*[-*]\s+/,'')))}</li>`;}
+    else if(/^\s*\d+\.\s+/.test(line)){if(listType!=='ol'){closeList();html+='<ol>';listType='ol';}html+=`<li>${inline(esc(line.replace(/^\s*\d+\.\s+/,'')))}</li>`;}
+    else if(/^\s*>\s?/.test(line)){closeList();html+=`<blockquote>${inline(esc(line.replace(/^\s*>\s?/,'')))}</blockquote>`;}
+    else if(/^\s*(---|\*\*\*)\s*$/.test(line)){closeList();html+='<hr>';}
+    else if(line.trim()==='')closeList();
+    else{closeList();html+=`<p>${inline(esc(line))}</p>`;}
+    i++;
+  }
+  if(inCode)flushCode();closeList();
+  document.getElementById('prev').innerHTML=html;
+  const md=document.getElementById('md').value;
+  document.getElementById('stat').textContent=`${md.length} chars · ${md.trim().split(/\s+/).filter(Boolean).length} words`;
+}
+function copyHtml(){navigator.clipboard.writeText(document.getElementById('prev').innerHTML);}
+render();
+</script>
+</body>
+</html>
